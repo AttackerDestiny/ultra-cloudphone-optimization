@@ -1,0 +1,145 @@
+#!/system/bin/sh
+# Android 10+ guest-level maintenance. No shared-kernel or game-file tuning.
+STATE=/data/local/tmp/ultra-cloudphone-optimization
+SELF=/data/data/com.termux/files/home/.local/share/ultra-cloudphone-optimization/optimize.sh
+SU=$(command -v su 2>/dev/null)
+export PATH=/system/bin:/system/xbin:/vendor/bin:/sbin:/debug_ramdisk
+
+root_required() {
+  [ "$(id -u)" = 0 ] && return
+  [ -n "$SU" ] || { echo 'Root (su) is required.'; exit 1; }
+  exec "$SU" -c "/system/bin/sh '$SELF' '${1:-status}'"
+}
+alive() {
+  p=$(cat "$STATE/pid" 2>/dev/null)
+  case "$p" in ''|*[!0-9]*) return 1;; esac
+  [ -r "/proc/$p/cmdline" ] || return 1
+  tr '\000' ' ' < "/proc/$p/cmdline" | grep -Fq "$SELF daemon"
+}
+log() { echo "$(date '+%F %T') $*" >> "$STATE/optimizer.log"; }
+snapshot_package() {
+  package=$1
+  [ -e "$STATE/original/$package.saved" ] && return
+  dumpsys deviceidle whitelist | grep -F ",$package," > "$STATE/original/$package.whitelist"
+  am get-standby-bucket "$package" > "$STATE/original/$package.bucket" 2>/dev/null
+  for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND; do
+    cmd appops get "$package" "$op" > "$STATE/original/$package.$op" 2>/dev/null
+  done
+  touch "$STATE/original/$package.saved"
+}
+allow_package() {
+  package=$1
+  snapshot_package "$package"
+  dumpsys deviceidle whitelist +"$package" >> "$STATE/optimizer.log" 2>&1
+  am set-standby-bucket "$package" active >> "$STATE/optimizer.log" 2>&1
+  for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND; do
+    cmd appops set "$package" "$op" allow >> "$STATE/optimizer.log" 2>&1
+  done
+}
+priority() {
+  for process in $(pidof com.termux); do
+    stamp=$(awk '{print $22}' "/proc/$process/stat" 2>/dev/null)
+    [ -n "$stamp" ] || continue
+    file="$STATE/original/oom.$process.$stamp"
+    [ -e "$file" ] || cat "/proc/$process/oom_score_adj" > "$file"
+    old=$(cat "/proc/$process/oom_score_adj" 2>/dev/null)
+    case "$old" in ''|*[!0-9-]*) continue;; esac
+    [ "$old" -gt -500 ] && echo -500 > "/proc/$process/oom_score_adj"
+  done
+}
+refresh_packages() {
+  pm list packages | sed 's/^package://' | grep -E '^(com\.termux(\.boot)?|com\.tailscale\.ipn|dev\.kohau\.cloudcontrol|com\.roblox\.[A-Za-z0-9_.]+|premium\.noka[A-Za-z0-9_]+)$' > "$STATE/discovered.conf"
+  { cat "$STATE/discovered.conf"; cat "$STATE/packages.conf" 2>/dev/null; } | sort -u > "$STATE/active.conf"
+  while IFS= read -r package; do
+    case "$package" in ''|\#*|*[!A-Za-z0-9._]*) continue;; esac
+    pm path "$package" >/dev/null 2>&1 || continue
+    allow_package "$package"
+  done < "$STATE/active.conf"
+}
+daemon() {
+  if ! mkdir "$STATE/lock" 2>/dev/null; then
+    alive && exit 0
+    rmdir "$STATE/lock" 2>/dev/null || exit 1
+    mkdir "$STATE/lock" || exit 1
+  fi
+  echo $$ > "$STATE/pid"
+  trap 'rm -f "$STATE/pid"; rmdir "$STATE/lock" 2>/dev/null' EXIT
+  trap 'exit 0' TERM INT
+  log 'Started; interval=60s, background refresh=300s'
+  tick=0
+  while [ ! -e "$STATE/stop" ]; do
+    size=$(wc -c < "$STATE/optimizer.log" 2>/dev/null)
+    [ "${size:-0}" -gt 1048576 ] && mv "$STATE/optimizer.log" "$STATE/optimizer.log.1"
+    if ! dumpsys power | grep -qi 'termux:service-wakelock'; then
+      am startservice --user 0 -a com.termux.service_wake_lock com.termux/com.termux.app.TermuxService >> "$STATE/optimizer.log" 2>&1
+    fi
+    priority
+    [ "$tick" -eq 0 ] && refresh_packages
+    tick=$(( (tick + 1) % 5 ))
+    date +%s > "$STATE/heartbeat"
+    available=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+    log "heartbeat available_mb=$available"
+    sleep 60
+  done
+}
+stop() {
+  touch "$STATE/stop"
+  if alive; then
+    kill "$p"
+    count=0
+    while alive && [ "$count" -lt 5 ]; do sleep 1; count=$((count + 1)); done
+  fi
+  return 0
+}
+rollback() {
+  stop
+  for saved in "$STATE"/original/*.saved; do
+    [ -f "$saved" ] || continue
+    package=${saved##*/}; package=${package%.saved}
+    [ -s "$STATE/original/$package.whitelist" ] || dumpsys deviceidle whitelist -"$package"
+    bucket=$(cat "$STATE/original/$package.bucket")
+    case "$bucket" in ''|*[!0-9]*) ;; *) am set-standby-bucket "$package" "$bucket";; esac
+    for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND; do
+      mode=$(sed -n "s/^$op: *\([a-z]*\).*/\1/p" "$STATE/original/$package.$op" | head -1)
+      case "$mode" in allow|ignore|deny|foreground|default) ;; *) mode=default;; esac
+      cmd appops set "$package" "$op" "$mode"
+    done
+  done
+  for file in "$STATE"/original/oom.*; do
+    [ -f "$file" ] || continue
+    key=${file##*/oom.}; process=${key%%.*}; stamp=${key#*.}
+    [ "$(awk '{print $22}' /proc/$process/stat 2>/dev/null)" = "$stamp" ] && cat "$file" > /proc/$process/oom_score_adj
+  done
+  if [ -e "$STATE/release-wake-on-rollback" ]; then
+    am startservice --user 0 -a com.termux.service_wake_unlock com.termux/com.termux.app.TermuxService
+  fi
+  echo 'Restored saved background allowances and process priorities. Boot hook respects stop marker.'
+}
+root_required "${1:-status}"
+umask 077
+mkdir -p "$STATE/original"
+case "${1:-status}" in
+  start)
+    alive && { echo "Already running: $p"; exit 0; }
+    if [ ! -e "$STATE/wake-snapshot" ]; then
+      dumpsys power | grep -qi 'termux:service-wakelock' || touch "$STATE/release-wake-on-rollback"
+      touch "$STATE/wake-snapshot"
+    fi
+    rm -f "$STATE/stop"
+    nohup /system/bin/sh "$SELF" daemon >> "$STATE/launcher.log" 2>&1 </dev/null &
+    echo 'Optimizer started; run ultra-optimize status for live state.';;
+  boot) [ -e "$STATE/stop" ] || /system/bin/sh "$SELF" start;;
+  daemon) daemon;;
+  stop) stop; echo 'Stopped. Applied allowances remain; use rollback to restore.';;
+  rollback) rollback;;
+  status)
+    if alive; then echo "RUNNING pid=$p"; else echo STOPPED; fi
+    echo "Android SDK: $(getprop ro.build.version.sdk)"
+    echo "Heartbeat: $(cat "$STATE/heartbeat" 2>/dev/null)"
+    grep -E 'MemTotal|MemAvailable|SwapFree' /proc/meminfo
+    dumpsys power | grep -i 'termux:service-wakelock'
+    for process in $(pidof com.termux); do echo "Termux $process oom_score_adj=$(cat /proc/$process/oom_score_adj)"; done
+    echo 'Maintained packages:'; cat "$STATE/active.conf" 2>/dev/null
+    echo "Log: $STATE/optimizer.log";;
+  *) echo 'Usage: ultra-optimize start|stop|status|rollback'; exit 2;;
+esac
