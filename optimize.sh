@@ -86,8 +86,13 @@ stop() {
   touch "$STATE/stop"
   if alive; then
     kill "$p"
+    # Android sh can defer TERM while waiting for its interval sleep.
+    for child in $(cat "/proc/$p/task/$p/children" 2>/dev/null); do
+      [ "$(cat /proc/$child/comm 2>/dev/null)" = sleep ] && kill "$child" 2>/dev/null
+    done
     count=0
     while alive && [ "$count" -lt 5 ]; do sleep 1; count=$((count + 1)); done
+    if alive; then echo 'Daemon is still stopping; retry shortly.'; return 1; fi
   fi
   return 0
 }
