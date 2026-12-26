@@ -8,6 +8,8 @@ This is the device-specific Android 10 profile deployed through the existing aut
 
 The root external watchdog runs independently of the Termux process after launch. It starts Termux's service through the observed `com.termux.service_wake_lock` intent. Existing automation under Termux remains responsible for joining the game and starting its own scripts; opening a Roblox launcher is not proof of an in-game session.
 
+Game login, server access and human-verification prompts still require normal operator action when requested by Roblox. During live recovery clone G displayed such a prompt; it was left untouched. OS optimization cannot establish a ten-game farming session while one account is blocked by that prompt.
+
 Boot entry: `/data/data/com.termux/files/home/.termux/boot/01-redfinger-max.sh`. The existing Termux:Boot package was already installed and activated. The old `00-ultra-cloudphone.sh` respects its stop marker; existing `abcd.sh` farm automation is preserved. The old optimizer's originals remain under its prior directory. No Magisk binary or service.d support was found, so no unproven init/Magisk path is installed.
 
 `config.env` holds thresholds. `clones.conf` is discovered from launcher components containing the actual Roblox activity class, not from clone package prefixes. Review the generated list when installing different clones.

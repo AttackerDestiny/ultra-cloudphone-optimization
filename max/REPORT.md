@@ -65,4 +65,12 @@ Google core (GMS, GSF, GSF login and Play Store) was re-enabled at 11:57:38 as a
 
 At this report revision, a completed one-hour or 24-hour stable farm is **not yet demonstrated**. The deployed recorder writes `soak/samples.csv`, per-clone presentation samples, replacement/launch events, and one-hour/24-hour milestones. Never infer an unobserved 24-hour result from an installed monitor.
 
+## Recovery follow-up through 12:13
+
+At 12:08, screenshots showed nine clones in-game and G still on Roblox Home. G was manually force-stopped at 12:08:34; the supervisor relaunched it and recorded the resulting identity change. It remained on Home, so a normal public Bee Swarm game-launch intent was sent at 12:11:40. The public place was verified against the [official Roblox page](https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator). No private server link or account credential was copied.
+
+At 12:13, a screenshot showed nine clones in-game and G at a **human-verification prompt**. That prompt requires the operator to complete it manually; no automated interaction with it was performed. Ten processes alive therefore does not mean ten active farms. The requested full ten-clone zero-intervention soak remains blocked until G's verification is completed. Both manual recovery actions are in `soak/manual-interventions.csv`.
+
+The 12:10:56 guest verification again returned `FAILURES=0` for its OS/process invariants. Available RAM was 2453 MiB and peak temperature 51 C. Sampled process availability stayed at ten after the startup-recovery phase; this is not an authentication/gameplay check. The latest displayed monitor row at elapsed 990 seconds recorded 2259 MiB available, 5125 MiB swap used, 52 C peak, ten processes and 4% normalized CPU idle. No claim of higher sustained game FPS is supported by these samples.
+
 Sources and operational details are linked in README.md. Raw live outputs and screenshots remain in the local workspace and on the device; no fabricated measurements or account screenshots are published here.
