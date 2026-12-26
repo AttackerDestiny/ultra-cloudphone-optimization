@@ -74,3 +74,26 @@ At 12:13, a screenshot showed nine clones in-game and G at a **human-verificatio
 The 12:10:56 guest verification again returned `FAILURES=0` for its OS/process invariants. Available RAM was 2453 MiB and peak temperature 51 C. Sampled process availability stayed at ten after the startup-recovery phase; this is not an authentication/gameplay check. The latest displayed monitor row at elapsed 990 seconds recorded 2259 MiB available, 5125 MiB swap used, 52 C peak, ten processes and 4% normalized CPU idle. No claim of higher sustained game FPS is supported by these samples.
 
 Sources and operational details are linked in README.md. Raw live outputs and screenshots remain in the local workspace and on the device; no fabricated measurements or account screenshots are published here.
+
+
+## Partial observation capture (22.7 minutes after monitor start)
+
+The raw sampled series is published in [evidence/partial-soak.csv](evidence/partial-soak.csv). This is a partial run, not a completed one-hour or 24-hour result.
+
+| Metric | Observed |
+| --- | --- |
+| Sample count | 23 |
+| Latest elapsed time | 1360 seconds |
+| Clone processes, all recorded samples | 1–10 |
+| Clone processes, samples from elapsed 305 seconds onward | 10–10 |
+| Available RAM from elapsed 305 seconds onward | 2175–4158 MiB |
+| Peak temperature, recorded samples | 52 C |
+| Latest swap used | 5749 MiB |
+| Latest normalized CPU idle | 3% |
+| Recorded process identity replacements, including preboot history | 20 |
+| Replacement count at first post-reboot sample | 11 |
+| Delta since that first sample | 9 |
+
+At the final visual recheck around 12:17, nine game views were visible and G's game window was absent. G's last attempted join had shown a human-verification prompt; no interaction with that prompt was automated. A user-requested retry was handled as a read-only screen/status recheck. A fully recovered ten-game farm was not verified. The ordinary OS/process verifier can pass while one account is not farming, so it is not the acceptance result for the full task.
+
+The 24-hour device recorder, external watchdog and supervisor remain running. The local read-only observation helper was also launched for 60 minutes, but a completed one-hour measurement is not being claimed here. Captured milestones are elapsed-time markers, not proof of uninterrupted gameplay. Complete G's requested verification manually in the provider UI before evaluating a full ten-clone soak.
