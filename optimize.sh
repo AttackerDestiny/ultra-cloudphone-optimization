@@ -75,18 +75,25 @@ performance_apply() {
   fi
 }
 performance_restore() {
+  restore_failed=0
   rm -f "$STATE/performance.enabled"
   for group in foreground top-app; do
     file="$STATE/original/cpuset.$group"
-    [ -s "$file" ] && cat "$file" > /dev/cpuset/$group/cpuset.cpus
+    if [ -s "$file" ]; then
+      cat "$file" > /dev/cpuset/$group/cpuset.cpus || restore_failed=1
+    fi
   done
   for key in peak_refresh_rate min_refresh_rate; do
     file="$STATE/original/display.$key"
     [ -f "$file" ] || continue
     value=$(cat "$file")
-    if [ "$value" = null ]; then settings delete system "$key"; else settings put system "$key" "$value"; fi
+    if [ "$value" = null ]; then
+      settings delete system "$key" || restore_failed=1
+    else
+      settings put system "$key" "$value" || restore_failed=1
+    fi
   done
-  return 0
+  return "$restore_failed"
 }
 daemon() {
   if ! mkdir "$STATE/lock" 2>/dev/null; then
@@ -130,27 +137,31 @@ stop() {
 }
 rollback() {
   stop || return 1
-  performance_restore
+  failed=0
+  performance_restore || failed=1
   for saved in "$STATE"/original/*.saved; do
     [ -f "$saved" ] || continue
     package=${saved##*/}; package=${package%.saved}
-    [ -s "$STATE/original/$package.whitelist" ] || dumpsys deviceidle whitelist -"$package"
+    [ -s "$STATE/original/$package.whitelist" ] || dumpsys deviceidle whitelist -"$package" || failed=1
     bucket=$(cat "$STATE/original/$package.bucket")
-    case "$bucket" in ''|*[!0-9]*) ;; *) am set-standby-bucket "$package" "$bucket";; esac
+    case "$bucket" in ''|*[!0-9]*) ;; *) am set-standby-bucket "$package" "$bucket" || failed=1;; esac
     for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND; do
       mode=$(sed -n "s/^$op: *\([a-z]*\).*/\1/p" "$STATE/original/$package.$op" | head -1)
       case "$mode" in allow|ignore|deny|foreground|default) ;; *) mode=default;; esac
-      cmd appops set "$package" "$op" "$mode"
+      cmd appops set "$package" "$op" "$mode" || failed=1
     done
   done
   for file in "$STATE"/original/oom.*; do
     [ -f "$file" ] || continue
     key=${file##*/oom.}; process=${key%%.*}; stamp=${key#*.}
-    [ "$(awk '{print $22}' /proc/$process/stat 2>/dev/null)" = "$stamp" ] && cat "$file" > /proc/$process/oom_score_adj
+    if [ "$(awk '{print $22}' /proc/$process/stat 2>/dev/null)" = "$stamp" ]; then
+      cat "$file" > /proc/$process/oom_score_adj || failed=1
+    fi
   done
   if [ -e "$STATE/release-wake-on-rollback" ]; then
-    am startservice --user 0 -a com.termux.service_wake_unlock com.termux/com.termux.app.TermuxService
+    am startservice --user 0 -a com.termux.service_wake_unlock com.termux/com.termux.app.TermuxService || failed=1
   fi
+  if [ "$failed" != 0 ]; then echo 'Some settings could not be restored; snapshots retained. Retry with root.'; return 1; fi
   echo 'Restored saved background allowances and process priorities. Boot hook respects stop marker.'
 }
 root_required "${1:-status}"
