@@ -87,7 +87,7 @@ stop() {
   if alive; then
     kill "$p"
     # Android sh can defer TERM while waiting for its interval sleep.
-    for child in $(cat "/proc/$p/task/$p/children" 2>/dev/null); do
+    for child in $(ps -A -o PID,PPID,NAME | awk -v parent="$p" '$2 == parent && $3 == "sleep" {print $1}'); do
       [ "$(cat /proc/$child/comm 2>/dev/null)" = sleep ] && kill "$child" 2>/dev/null
     done
     count=0
@@ -97,7 +97,7 @@ stop() {
   return 0
 }
 rollback() {
-  stop
+  stop || return 1
   for saved in "$STATE"/original/*.saved; do
     [ -f "$saved" ] || continue
     package=${saved##*/}; package=${package%.saved}
@@ -143,7 +143,7 @@ case "${1:-status}" in
     fi;;
   boot) [ -e "$STATE/stop" ] || /system/bin/sh "$SELF" start;;
   daemon) daemon;;
-  stop) stop; echo 'Stopped. Applied allowances remain; use rollback to restore.';;
+  stop) stop || exit 1; echo 'Stopped. Applied allowances remain; use rollback to restore.';;
   rollback) rollback;;
   status)
     if alive; then echo "RUNNING pid=$p"; else echo STOPPED; fi
