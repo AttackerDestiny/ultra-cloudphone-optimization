@@ -6,6 +6,11 @@ set -euo pipefail
 command -v su >/dev/null || { echo 'Root is required to restore settings.'; exit 1; }
 [[ "$(su -c 'id -u')" == 0 ]] || { echo 'Grant Termux root access, then retry.'; exit 1; }
 DEST="$HOME/.local/share/ultra-cloudphone-optimization"
+# Restore the separate device-specific profile first, if deployed.
+if su -c 'test -f /data/local/tmp/redfinger_max/rollback.sh'; then
+  su -c '/system/bin/sh /data/local/tmp/redfinger_max/rollback.sh'
+  su -c 'rm -rf /data/local/tmp/redfinger_max'
+fi
 # Preserve code and snapshots if stopping/restoration fails.
 if [[ -f "$DEST/optimize.sh" ]]; then
   /system/bin/sh "$DEST/optimize.sh" rollback

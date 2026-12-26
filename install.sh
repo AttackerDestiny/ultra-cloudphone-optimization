@@ -34,8 +34,13 @@ chmod 700 "$HOME/.termux/boot/00-ultra-cloudphone.sh"
 su -c 'component=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.termux.boot | tail -1); case "$component" in com.termux.boot/*) am start --user 0 -n "$component" >/dev/null;; *) echo "Open Termux:Boot once to activate reboot startup." >&2; exit 1;; esac'
 # Migrate only the exact older phone14 watchdog, preserving its saved originals.
 su -c 'old=/data/local/tmp/phone14-optimize/extended; if [ -f "$old/watchdog.sh" ]; then touch "$old/stop"; p=$(cat "$old/pid" 2>/dev/null); case "$p" in ""|*[!0-9]*) ;; *) if tr "\000" " " < /proc/$p/cmdline 2>/dev/null | grep -Fq "$old/watchdog.sh"; then kill "$p"; fi;; esac; fi'
-ultra-optimize performance-on
-ultra-optimize start
+if su -c 'test -f /data/local/tmp/redfinger_max/start.sh'; then
+  ultra-optimize stop
+  su -c '/system/bin/sh /data/local/tmp/redfinger_max/start.sh start'
+else
+  ultra-optimize performance-on
+  ultra-optimize start
+fi
 echo 'Installed and running automatically. Reboot hook installed through Termux:Boot.'
 echo 'Allow Termux and Termux:Boot in provider background/autostart controls if required.'
 echo 'No daily commands needed. To remove: press Ctrl+C for a prompt if needed, then paste the README uninstall command.'

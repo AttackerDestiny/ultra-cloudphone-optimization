@@ -13,8 +13,7 @@ root_required() {
 alive() {
   p=$(cat "$STATE/pid" 2>/dev/null)
   case "$p" in ''|*[!0-9]*) return 1;; esac
-  [ -r "/proc/$p/cmdline" ] || return 1
-  tr '\000' ' ' < "/proc/$p/cmdline" | grep -Fq "$SELF daemon"
+  ps -A -o PID,ARGS | awk -v pid="$p" -v script="$SELF daemon" '$1==pid && index($0,script) {found=1} END {exit !found}'
 }
 log() { echo "$(date '+%F %T') $*" >> "$STATE/optimizer.log"; }
 snapshot_package() {
