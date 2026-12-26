@@ -26,7 +26,7 @@ tail /data/local/tmp/redfinger_max/supervisor.log
 
 ## Tuning decisions
 
-Unused guest Google services and selected apps are disabled for user 0, not deleted. Input methods, WebView, provider agents, root, package management, the launcher, Tailscale, Cloudphone Control, Termux, and games are preserved. An initially included Google keyboard was immediately re-enabled and excluded from subsequent passes. `backup/disabled-by-max.txt` records actual touched packages; `backup/packages.txt` is the pre-change list.
+Unused guest Google apps and selected AOSP apps are disabled for user 0, not deleted. Google core (GMS, GSF, GSF login and Play Store) was re-enabled as a compatibility recovery after post-reboot clone failures; the persistent `keep-google-core` flag excludes those packages from later passes. Input methods, WebView, provider agents, root, package management, the launcher, Tailscale, Cloudphone Control, Termux, and games are preserved. An initially included Google keyboard was immediately re-enabled and excluded from subsequent passes. `backup/disabled-by-max.txt` records actual touched packages, including ones later re-enabled; `pm list packages -d` gives final disabled state. `backup/packages.txt` is the pre-change list.
 
 statsd, incidentd, persistent logcatd, and available tracing services are stopped and re-stopped by the watchdog apply pass. logd remains available to diagnose crashes throughout the soak. App Standby and Doze are disabled within the guest, app-ops and whitelists are maintained, and display refresh is requested at 30 Hz. The existing foreground/top-app guest CPU set includes all eight online CPUs.
 

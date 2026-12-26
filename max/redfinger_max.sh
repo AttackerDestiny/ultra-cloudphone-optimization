@@ -14,6 +14,9 @@ discover
 # Explicit guest app list. Never touch provider agents, WebView, root, networking,
 # input methods, package installation, the launcher, or game/Termux data.
 for pkg in $(pm list packages | sed 's/^package://' | grep '^com.google.' | grep -v -E '^com.google.android.(webview|trichromelibrary|networkstack|permissioncontroller|inputmethod)($|\.)') com.android.vending com.android.chrome com.android.quicksearchbox com.android.email com.android.calendar com.android.contacts com.android.gallery3d com.android.music com.android.printspooler com.android.dreams.basic skynet.cputhrottlingtest; do
+  if [ -e "$ROOT/keep-google-core" ]; then
+    case "$pkg" in com.google.android.gms|com.google.android.gsf|com.google.android.gsf.login|com.android.vending) continue;; esac
+  fi
   pm path "$pkg" >/dev/null 2>&1 || continue
   pm list packages -d | grep -Fxq "package:$pkg" && continue
   echo "$pkg" >> "$ROOT/backup/disabled-by-max.txt"
@@ -55,8 +58,10 @@ for group in foreground top-app; do
   echo "$(cat /sys/devices/system/cpu/online)" > "$node" 2>> "$ROOT/changes.log"
   log "READBACK cpuset $group=$(cat /dev/cpuset/$group/cpuset.effective_cpus)"
 done
-wm size "$TARGET_SIZE" >> "$ROOT/changes.log" 2>&1
-wm density "$TARGET_DENSITY" >> "$ROOT/changes.log" 2>&1
+current_size=$(wm size | tail -1 | sed 's/.*size: //')
+current_density=$(wm density | tail -1 | sed 's/.*density: //')
+[ "$current_size" = "$TARGET_SIZE" ] || wm size "$TARGET_SIZE" >> "$ROOT/changes.log" 2>&1
+[ "$current_density" = "$TARGET_DENSITY" ] || wm density "$TARGET_DENSITY" >> "$ROOT/changes.log" 2>&1
 log "READBACK $(wm size) $(wm density)"
 for process in $(pidof com.termux); do protect "$process" -900; done
 am startservice --user 0 -a com.termux.service_wake_lock com.termux/com.termux.app.TermuxService >> "$ROOT/changes.log" 2>&1

@@ -32,7 +32,9 @@ while [ ! -e "$ROOT/stop" ]; do
     setsid nohup sh "$ROOT/farm_supervisor.sh" >> "$ROOT/boot.log" 2>&1 </dev/null 9>&- &
   fi
   if ! alive_script "$ROOT/run/monitor.pid" soak_monitor.sh; then
-    [ -e "$ROOT/soak/completed" ] || setsid nohup sh "$ROOT/soak_monitor.sh" >> "$ROOT/boot.log" 2>&1 </dev/null 9>&- &
+    if [ ! -e "$ROOT/soak/completed" ]; then
+      setsid nohup sh "$ROOT/soak_monitor.sh" >> "$ROOT/boot.log" 2>&1 </dev/null 9>&- &
+    fi
   fi
   if [ "$tick" = 0 ]; then
     setsid nohup sh "$ROOT/redfinger_max.sh" --reapply >> "$ROOT/boot.log" 2>&1 </dev/null 9>&- &
