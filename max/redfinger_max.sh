@@ -55,7 +55,7 @@ while IFS= read -r pkg; do [ -n "$pkg" ] && allow "$pkg"; done < "$ROOT/clones.c
 for group in foreground top-app; do
   node=/dev/cpuset/$group/cpuset.cpus
   [ -e "$ROOT/backup/cpuset.$group" ] || cat "$node" > "$ROOT/backup/cpuset.$group"
-  echo "$(cat /sys/devices/system/cpu/online)" > "$node" 2>> "$ROOT/changes.log"
+  echo "4-7" > "\$node" 2>> "$ROOT/changes.log"
   log "READBACK cpuset $group=$(cat /dev/cpuset/$group/cpuset.effective_cpus)"
 done
 current_size=$(wm size | tail -1 | sed 's/.*size: //')
