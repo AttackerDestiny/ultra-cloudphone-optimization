@@ -56,6 +56,38 @@ refresh_packages() {
     allow_package "$package"
   done < "$STATE/active.conf"
 }
+performance_apply() {
+  [ -e "$STATE/performance.enabled" ] || return 0
+  online=$(cat /sys/devices/system/cpu/online 2>/dev/null)
+  case "$online" in ''|*[!0-9,-]*) return 0;; esac
+  for group in foreground top-app; do
+    node=/dev/cpuset/$group/cpuset.cpus
+    [ -w "$node" ] || continue
+    [ -e "$STATE/original/cpuset.$group" ] || cat "$node" > "$STATE/original/cpuset.$group"
+    echo "$online" > "$node" 2>> "$STATE/optimizer.log"
+  done
+  # Enable only on devices advertising an actual 30 Hz physical mode.
+  if dumpsys display | grep -q 'fps=30.0'; then
+    for key in peak_refresh_rate min_refresh_rate; do
+      [ -e "$STATE/original/display.$key" ] || settings get system "$key" > "$STATE/original/display.$key"
+      settings put system "$key" 30.0
+    done
+  fi
+}
+performance_restore() {
+  rm -f "$STATE/performance.enabled"
+  for group in foreground top-app; do
+    file="$STATE/original/cpuset.$group"
+    [ -s "$file" ] && cat "$file" > /dev/cpuset/$group/cpuset.cpus
+  done
+  for key in peak_refresh_rate min_refresh_rate; do
+    file="$STATE/original/display.$key"
+    [ -f "$file" ] || continue
+    value=$(cat "$file")
+    if [ "$value" = null ]; then settings delete system "$key"; else settings put system "$key" "$value"; fi
+  done
+  return 0
+}
 daemon() {
   if ! mkdir "$STATE/lock" 2>/dev/null; then
     alive && exit 0
@@ -74,7 +106,7 @@ daemon() {
       am startservice --user 0 -a com.termux.service_wake_lock com.termux/com.termux.app.TermuxService >> "$STATE/optimizer.log" 2>&1
     fi
     priority
-    [ "$tick" -eq 0 ] && refresh_packages
+    if [ "$tick" -eq 0 ]; then refresh_packages; performance_apply; fi
     tick=$(( (tick + 1) % 5 ))
     date +%s > "$STATE/heartbeat"
     available=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
@@ -98,6 +130,7 @@ stop() {
 }
 rollback() {
   stop || return 1
+  performance_restore
   for saved in "$STATE"/original/*.saved; do
     [ -f "$saved" ] || continue
     package=${saved##*/}; package=${package%.saved}
@@ -145,6 +178,8 @@ case "${1:-status}" in
   daemon) daemon;;
   stop) stop || exit 1; echo 'Stopped. Applied allowances remain; use rollback to restore.';;
   rollback) rollback;;
+  performance-on) touch "$STATE/performance.enabled"; performance_apply; echo 'Performance profile enabled: online CPU set and supported 30 Hz display; maintained every five minutes.';;
+  performance-off) performance_restore; echo 'Performance profile restored to saved values.';;
   status)
     if alive; then echo "RUNNING pid=$p"; else echo STOPPED; fi
     echo "Android SDK: $(getprop ro.build.version.sdk)"
@@ -154,5 +189,5 @@ case "${1:-status}" in
     for process in $(pidof com.termux); do echo "Termux $process oom_score_adj=$(cat /proc/$process/oom_score_adj)"; done
     echo 'Maintained packages:'; cat "$STATE/active.conf" 2>/dev/null
     echo "Log: $STATE/optimizer.log";;
-  *) echo 'Usage: ultra-optimize start|stop|status|rollback'; exit 2;;
+  *) echo 'Usage: ultra-optimize start|stop|status|rollback|performance-on|performance-off'; exit 2;;
 esac
