@@ -126,8 +126,16 @@ case "${1:-status}" in
       touch "$STATE/wake-snapshot"
     fi
     rm -f "$STATE/stop"
-    nohup /system/bin/sh "$SELF" daemon >> "$STATE/launcher.log" 2>&1 </dev/null &
-    echo 'Optimizer started; run ultra-optimize status for live state.';;
+    setsid nohup /system/bin/sh "$SELF" daemon >> "$STATE/launcher.log" 2>&1 </dev/null &
+    count=0
+    while ! alive && [ "$count" -lt 5 ]; do sleep 1; count=$((count + 1)); done
+    if alive; then
+      echo "Optimizer started: pid=$p"
+    else
+      echo 'Startup failed. Launcher output:'
+      cat "$STATE/launcher.log"
+      exit 1
+    fi;;
   boot) [ -e "$STATE/stop" ] || /system/bin/sh "$SELF" start;;
   daemon) daemon;;
   stop) stop; echo 'Stopped. Applied allowances remain; use rollback to restore.';;
